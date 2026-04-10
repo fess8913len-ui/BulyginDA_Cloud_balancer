@@ -1,0 +1,62 @@
+---
+- name: Установка пакета nginx
+  hosts: webservers
+  become: yes
+
+  tasks:
+    - name: Установка nginx
+      package:
+        name: nginx
+        state: present
+      register: nginx_install_result
+      notify:
+        - reload systemd daemon
+
+    - name: Проверка установки nginx
+      debug:
+        msg: "Nginx успешно установлен"
+      when: nginx_install_result is changed
+
+    - name: Настройка default site с /ping endpoint
+      copy:
+        dest: /etc/nginx/conf.d/default.conf
+        content: |
+          server {
+              listen 80 default_server;
+              server_name _;
+              
+              location /ping {
+                  access_log off;
+                  return 200 "OK\n";
+                  add_header Content-Type text/plain;
+              }
+              
+              location / {
+                  root /usr/share/nginx/html;
+                  index index.html;
+              }
+          }
+        mode: '0644'
+      notify: reload nginx
+
+
+
+    - name: Запуск службы nginx
+      systemd:
+        name: nginx
+        state: started
+        enabled: yes
+      notify:
+        - reload nginx
+
+
+  handlers:
+    - name: reload systemd daemon
+      systemd:
+        daemon_reload: yes
+
+    - name: reload nginx
+      systemd:
+        name: nginx
+        state: reloaded
+
